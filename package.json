@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:gc": "node --test --test-concurrency=1 tests/gc-sites.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.6",
