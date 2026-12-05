@@ -24,18 +24,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   return NextResponse.json(data)
 }
 
-/** «Видно GC» у заметки: по умолчанию скрыто, владелец отмечает сам.
- *  Право — только у владельца (запись для gc/partner закрыта в proxy.ts). */
-export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
-  const noteId = new URL(req.url).searchParams.get('note')
-  const b = await req.json().catch(() => ({}))
-  if (!noteId || typeof b.gc_visible !== 'boolean') return NextResponse.json({ error: 'note and gc_visible required' }, { status: 400 })
-  const { error } = await db().from('site_notes').update({ gc_visible: b.gc_visible }).eq('id', noteId).eq('site_id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ ok: true })
-}
-
 export async function DELETE(req: Request) {
   const noteId = new URL(req.url).searchParams.get('note')
   if (!noteId) return NextResponse.json({ error: 'note id required' }, { status: 400 })
