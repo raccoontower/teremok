@@ -10,7 +10,7 @@ import { addDays, monthRange, today } from './money'
  * (payroll — только выплаты). Данных мало (4 человека, сотни строк), поэтому
  * проще тянуть всё и считать в TS, чем городить SQL под каждый срез.
  */
-export type Site = { id: string; name: string; address: string | null; gc_company: string | null; status: string; starts_on: string | null; ends_on: string | null; contract_amount: number | null; trench_feet: number | null; trench_rate: number | null }
+export type Site = { id: string; name: string; address: string | null; gc_company: string | null; status: string; starts_on: string | null; ends_on: string | null; contract_amount: number | null; trench_feet: number | null; trench_rate: number | null; gc_hidden?: boolean }
 
 /** Сколько всего должен GC за работу по объекту.
  *
@@ -227,7 +227,7 @@ export async function txData(month: string, filter?: 'own' | 'reimbursable', sit
 
 export async function sitesData() { const a = await loadAll(); return sitesList(a, wageLines(a)) }
 
-export type SiteNote = { id: string; body: string; photo_path: string | null; created_at: string }
+export type SiteNote = { id: string; body: string; photo_path: string | null; created_at: string; gc_visible?: boolean }
 
 export async function siteData(id: string) {
   const a = await loadAll(); const lines = wageLines(a)
@@ -239,7 +239,9 @@ export async function siteData(id: string) {
     return { id: w.id, name: w.name, days: mine.reduce((s, l) => s + l.days, 0), earned: mine.reduce((s, l) => s + l.amount, 0) }
   }).filter(c => c.days > 0)
   const income = a.income.filter(i => i.site_id === id).sort((x, y) => y.received_on.localeCompare(x.received_on))
-  const { data: notesData } = await db().from('site_notes').select('id,body,photo_path,created_at').eq('site_id', id).order('created_at', { ascending: false })
+  // '*', а не список колонок: gc_visible появляется миграцией 0014, и до неё
+  // страница объекта не должна падать.
+  const { data: notesData } = await db().from('site_notes').select('*').eq('site_id', id).order('created_at', { ascending: false })
   const notes = (notesData || []) as SiteNote[]
   // Для добавления человека прямо со страницы объекта: весь список бригады и
   // назначения последних шести недель ПО ВСЕМ объектам. По всем — потому что
@@ -443,4 +445,61 @@ export async function guessSite() {
   const top = [...counts].sort((x, y) => y[1] - x[1])[0]?.[0]
   const list = (sites || []) as { id: string; name: string; status: string }[]
   return { guess: top || list.find(s => s.status === 'active')?.id || list[0]?.id || null, fromSchedule: !!top, sites: list }
+}
+
+/* ── Объекты для управляющей компании (/gc-sites) ─────────────────────────
+ *
+ * Отдельные функции, а не siteData()/sitesData(): те несут прибыль, зарплаты,
+ * приход и бригаду, и спрятать это в вёрстке — значит один раз забыть. Здесь
+ * наружу выходит только белый список полей.
+ *
+ * Цена — contractTotal(): база плюс раскопки (футы × ставка), ровно та цифра,
+ * что у владельца в «Contract» на странице объекта.
+ *
+ * Даты работ: starts_on/ends_on почти никто не заполняет, поэтому без них
+ * берётся первый и последний день, когда на объекте что-то происходило —
+ * расписание и покупки по объекту. Только даты, без людей и сумм.
+ */
+export type GcSite = {
+  id: string; name: string; address: string | null; status: string
+  from: string | null; to: string | null
+  price: number | null; base: number | null; trenchFeet: number | null; trenchRate: number | null
+}
+const gcVisibleSites = (a: All) => a.sites.filter(s => !s.gc_hidden)
+function gcSiteOf(a: All, s: Site): GcSite {
+  const days = [
+    ...a.sched.filter(x => x.site_id === s.id).map(x => x.work_day),
+    ...a.expenses.filter(e => e.site_id === s.id).map(e => e.spent_on),
+  ].sort()
+  const trench = (s.trench_feet ?? 0) * (s.trench_rate ?? 0)
+  return {
+    id: s.id, name: s.name, address: s.address, status: s.status,
+    from: s.starts_on || days[0] || null, to: s.ends_on || (s.starts_on ? null : days.at(-1) || null),
+    price: contractTotal(s), base: s.contract_amount,
+    trenchFeet: trench > 0 ? s.trench_feet : null, trenchRate: trench > 0 ? s.trench_rate : null,
+  }
+}
+
+export async function gcSitesData() {
+  const a = await loadAll()
+  const sites = gcVisibleSites(a).map(s => gcSiteOf(a, s))
+  return { sites, total: sites.reduce((x, s) => x + (s.price || 0), 0) }
+}
+
+export type GcNote = { id: string; body: string; photo_path: string | null; created_at: string }
+export async function gcSiteData(id: string) {
+  const a = await loadAll()
+  const s = gcVisibleSites(a).find(x => x.id === id); if (!s) return null
+  // Фильтр по флагу в TS, не в запросе: до миграции 0014 колонки нет, и
+  // тогда заметок не видно ни одной — безопасная сторона.
+  const { data } = await db().from('site_notes').select('*').eq('site_id', id).order('created_at', { ascending: false })
+  const notes: GcNote[] = ((data || []) as SiteNote[]).filter(n => n.gc_visible === true)
+    .map(n => ({ id: n.id, body: n.body, photo_path: n.photo_path, created_at: n.created_at }))
+  // Те же строки, что в отчёте GC (gcData): только возмещаемое по объекту.
+  const items = a.expenses.filter(e => e.site_id === id && e.kind === 'reimbursable')
+  return {
+    site: gcSiteOf(a, s), notes, items,
+    total: items.reduce((x, e) => x + e.amount, 0),
+    outstanding: items.filter(e => !e.reimbursed_on).reduce((x, e) => x + e.amount, 0),
+  }
 }

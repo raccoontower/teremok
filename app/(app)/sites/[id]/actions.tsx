@@ -25,6 +25,12 @@ export function SiteActions({ site }: { site: Site }) {
       {sheet === 'status' && (
         <Sheet title="Status" onClose={() => setSheet(null)}>
           {Object.keys(STATUS).map(s => <SheetRow key={s} label={s} dot={STATUS[s].color} active={s === site.status} onClick={async () => { await run(`/api/sites/${site.id}`, { status: s }, 'PATCH'); setSheet(null) }} />)}
+          {/* Скрыть от управляющей компании: внутренние корзины вроде Battery
+              Site по схеме от площадки не отличить, решает владелец. */}
+          <SheetRow label={site.gc_hidden ? 'Hidden from GC' : 'Visible to GC'}
+                    sub={site.gc_hidden ? 'Tap to show this site on the GC sites page' : 'Tap to hide it from the GC (internal site)'}
+                    active={!site.gc_hidden}
+                    onClick={async () => { await run(`/api/sites/${site.id}`, { gc_hidden: !site.gc_hidden }, 'PATCH'); setSheet(null) }} />
           {/* Удаление живёт здесь, а не отдельной кнопкой в шапке: объект
               удаляют редко, а промахнуться по шапке на телефоне легко. Сервер
               откажет, если к объекту привязаны деньги, и скажет почему. */}

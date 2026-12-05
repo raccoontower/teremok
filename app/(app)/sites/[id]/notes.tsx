@@ -30,6 +30,12 @@ export function SiteNotes({ siteId, notes }: { siteId: string; notes: SiteNote[]
     if (j.error) return setErr(j.error)
     setBody(''); setFile(null); router.refresh()
   }
+  // «Видно GC»: заметки пишутся для себя, поэтому по умолчанию скрыты, а
+  // показать управляющей компании — отдельное решение по каждой.
+  async function toggleGc(n: SiteNote) {
+    await fetch(`/api/sites/${siteId}/notes?note=${n.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gc_visible: !n.gc_visible }) })
+    router.refresh()
+  }
   async function remove(id: string) {
     if (!confirm('Delete this note?')) return
     await fetch(`/api/sites/${siteId}/notes?note=${id}`, { method: 'DELETE' })
@@ -70,7 +76,14 @@ export function SiteNotes({ siteId, notes }: { siteId: string; notes: SiteNote[]
                 <div className="mono text-[10px] uppercase tracking-[.14em] text-[var(--muted)]">{when(n.created_at)}</div>
                 <div className="mt-1 whitespace-pre-wrap text-[15px] leading-snug">{n.body}</div>
               </div>
-              <button onClick={() => remove(n.id)} className="mono flex-none text-[10px] tracking-[.14em] text-[var(--dim)]">DEL</button>
+              <div className="flex flex-none flex-col items-end gap-2">
+                <button onClick={() => toggleGc(n)} aria-pressed={!!n.gc_visible} title="Show this note to the GC"
+                        className="mono border px-1.5 py-1 text-[10px] tracking-[.14em]"
+                        style={n.gc_visible ? { color: 'var(--reimb)', borderColor: 'rgba(52,209,125,.45)' } : { color: 'var(--dim)', borderColor: 'rgba(255,255,255,.12)' }}>
+                  {n.gc_visible ? 'GC ✓' : 'GC'}
+                </button>
+                <button onClick={() => remove(n.id)} className="mono text-[10px] tracking-[.14em] text-[var(--dim)]">DEL</button>
+              </div>
             </div>
           </div>
         ))}

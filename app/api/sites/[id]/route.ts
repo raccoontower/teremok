@@ -6,6 +6,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const patch: Record<string, unknown> = {}
   if (b.status && STATUSES.includes(b.status)) patch.status = b.status
   for (const k of ['name', 'address', 'gc_company', 'starts_on', 'ends_on', 'notes']) if (b[k] !== undefined) patch[k] = b[k] || null
+  if (typeof b.gc_hidden === 'boolean') patch.gc_hidden = b.gc_hidden
   for (const k of ['contract_amount', 'trench_feet', 'trench_rate']) {
     if (b[k] === undefined) continue
     patch[k] = b[k] === '' || b[k] === null ? null : Number(b[k])

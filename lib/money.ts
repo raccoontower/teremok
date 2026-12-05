@@ -35,3 +35,9 @@ export function shortDate(iso: string) {
 export function today() { return new Date().toISOString().slice(0, 10) }
 export function addDays(iso: string, n: number) { return new Date(new Date(iso + 'T00:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10) }
 export function initials(name: string) { return name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() }
+
+/** «Sep 5 – Sep 20», «Sep 5» или «Sep 5 – ongoing»; null, если дат нет. */
+export function workDates({ from, to }: { from: string | null; to: string | null }) {
+  if (!from) return null
+  return shortDate(from) + (to && to !== from ? ` – ${shortDate(to)}` : !to ? ' – ongoing' : '')
+}

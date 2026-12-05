@@ -9,8 +9,8 @@ import { Toast, useAction } from '@/components/ui'
  *  PDF   — печать страницы, чеки видны картинками;
  *  Link  — подписанная ссылка на 30 дней, GC открывает чеки сам.
  */
-export function GcActions({ siteId, from, to, siteName, outstandingIds }:
-  { siteId: string; from?: string; to?: string; siteName: string; outstandingIds: string[] }) {
+export function GcActions({ siteId, from, to, siteName, outstandingIds, readOnly = false }:
+  { siteId: string; from?: string; to?: string; siteName: string; outstandingIds: string[]; readOnly?: boolean }) {
   const [toast, setToast] = useState<{ title: string; sub?: string } | null>(null)
   const { run, busy } = useAction()
   const show = (title: string, sub?: string) => { setToast({ title, sub }); setTimeout(() => setToast(null), 3400) }
@@ -47,9 +47,9 @@ export function GcActions({ siteId, from, to, siteName, outstandingIds }:
       </div>
       <div className="mt-2.5 flex gap-2.5">
         <button onClick={() => window.print()} className="btn-ghost flex-1">Export PDF</button>
-        <button onClick={share} className="btn-ghost flex-1">Share link</button>
+        {!readOnly && <button onClick={share} className="btn-ghost flex-1">Share link</button>}
       </div>
-      {outstandingIds.length > 0 && <button onClick={markPaid} disabled={busy} className="btn-reimb mt-2.5 w-full">GC paid this back</button>}
+      {!readOnly && outstandingIds.length > 0 && <button onClick={markPaid} disabled={busy} className="btn-reimb mt-2.5 w-full">GC paid this back</button>}
       {toast && <Toast {...toast} />}
     </div>
   )
