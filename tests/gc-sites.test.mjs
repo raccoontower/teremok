@@ -30,23 +30,25 @@ before(async () => {
 }, { timeout: 900000 })
 after(async () => { try { await app?.stop() } catch {} await stopStack(); rmSync(STORE, { recursive: true, force: true }) })
 
-test('GC: список — итог = база + футы × ставка + материалы объекта, скрытый объект не виден', async () => {
+test('GC: список — итог = база + футы × ставка, материалы одной строкой, скрытый объект не виден', async () => {
   const r = await req(base, '/gc-sites', { cookie: ck.gc }); assert.equal(r.status, 200)
   const t = text(r.text)
   assert.match(t, /DN-1001/); assert.match(t, /DN-1002/)
-  assert.match(t, /\$11,650/)               // 10000 + 100 ft × $15 + $150 материалов (seed)
-  assert.match(t, /\$5,400/)                // 5000 + 20 × 15 + $100 материалов (уже вернули)
+  assert.match(t, /\$11,500/)               // 10000 + 100 ft × $15 (seed)
+  assert.match(t, /\$5,300/)                // 5000 + 20 × 15
+  assert.match(t, /Materials \(\s*2 purchases\) \$250\.00/)   // все возмещаемые: 150 + 100
+  assert.match(t, /paid back \$100\.00 outstanding \$150\.00/)
+  assert.match(t, /\$17,050/)               // 11500 + 5300 + 250
   assert.doesNotMatch(t, /Battery Site/)
   for (const w of ['Profit', 'Wages', 'Income', 'Bob Builder', 'Evgenii']) assert.doesNotMatch(t, new RegExp(w))
 })
 
-test('GC: объект — все заметки, разбивка суммы, только возмещаемое', async () => {
+test('GC: объект — все заметки, база + раскопки, без своих трат', async () => {
   const r = await req(base, `/gc-sites/${ids.s1}`, { cookie: ck.gc }); assert.equal(r.status, 200)
   const t = text(r.text)
   assert.match(t, /Conduit run finished/)
   assert.match(t, /Base price \$10,000/); assert.match(t, /Trench 100 ft × \$15 \$1,500/)
-  assert.match(t, /outstanding \$150\.00/)
-  assert.match(t, /\$150\.00/)              // возмещаемая покупка
+  assert.match(t, /Materials are billed together/)
   assert.doesNotMatch(t, /\$300\.00/)       // своя (fuel) — не видна
   for (const w of ['Profit', 'Wages', 'Who worked', 'Bob Builder', 'Income from GC']) assert.doesNotMatch(t, new RegExp(w))
   assert.equal((await req(base, `/gc-sites/${ids.hidden}`, { cookie: ck.gc })).status, 404)

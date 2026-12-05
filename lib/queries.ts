@@ -451,14 +451,11 @@ export async function guessSite() {
  * приход и бригаду, и спрятать это в вёрстке — значит один раз забыть. Здесь
  * наружу выходит только белый список полей.
  *
- * Сумма по объекту (решение владельца 05.12.2026) — три строки:
- *   база      = contract_amount (пусто — «—», не ноль),
- *   раскопки  = trench_feet × trench_rate (только если футы заданы),
- *   материалы = возмещаемые покупки, привязанные к объекту (как в отчёте GC);
- *   итого     = база + раскопки + материалы.
- * База + раскопки — это contractTotal(), та же цифра «Contract» у владельца.
- * «Вернули / осталось» — только по материалам (reimbursed_on). Оплаты за
- * работу — это приход, его GC не показываем.
+ * Сумма по объекту = база (contract_amount; пусто — «—») + раскопки
+ * (trench_feet × trench_rate) — это contractTotal(), «Contract» у владельца.
+ * Материалы к объектам не привязаны (политика с 18.09.2026; старые привязки —
+ * наследие), поэтому на экране GC они одной строкой: все возмещаемые покупки,
+ * вернули / осталось по reimbursed_on, детали — на /materials.
  *
  * Даты работ: starts_on/ends_on почти никто не заполняет, поэтому без них
  * берётся первый и последний день, когда на объекте что-то происходило —
@@ -468,7 +465,6 @@ export type GcSite = {
   id: string; name: string; address: string | null; status: string
   from: string | null; to: string | null
   base: number | null; trenchFeet: number | null; trenchRate: number | null; trench: number
-  materials: number; materialsPaid: number; materialsOpen: number; purchases: number
   total: number | null
 }
 const gcVisibleSites = (a: All) => a.sites.filter(s => !s.gc_hidden)
@@ -477,32 +473,23 @@ function gcSiteOf(a: All, s: Site): GcSite {
     ...a.sched.filter(x => x.site_id === s.id).map(x => x.work_day),
     ...a.expenses.filter(e => e.site_id === s.id).map(e => e.spent_on),
   ].sort()
-  const buys = a.expenses.filter(e => e.site_id === s.id && e.kind === 'reimbursable')
-  const materials = buys.reduce((x, e) => x + e.amount, 0)
-  const materialsOpen = buys.filter(e => !e.reimbursed_on).reduce((x, e) => x + e.amount, 0)
-  const trench = s.trench_feet ? s.trench_feet * (s.trench_rate ?? 0) : 0
-  const work = contractTotal(s)
   return {
     id: s.id, name: s.name, address: s.address, status: s.status,
     from: s.starts_on || days[0] || null, to: s.ends_on || (s.starts_on ? null : days.at(-1) || null),
-    base: s.contract_amount, trenchFeet: s.trench_feet || null, trenchRate: s.trench_feet ? s.trench_rate : null, trench,
-    materials, materialsPaid: materials - materialsOpen, materialsOpen, purchases: buys.length,
-    total: work == null && materials === 0 ? null : (work ?? 0) + materials,
+    base: s.contract_amount, trenchFeet: s.trench_feet || null, trenchRate: s.trench_feet ? s.trench_rate : null,
+    trench: s.trench_feet ? s.trench_feet * (s.trench_rate ?? 0) : 0,
+    total: contractTotal(s),
   }
 }
 
 export async function gcSitesData() {
   const a = await loadAll()
   const sites = gcVisibleSites(a).map(s => gcSiteOf(a, s))
-  // Большая часть материалов с 18.09.2026 к объекту не привязана — её не
-  // видно ни в одной карточке, поэтому отдельной строкой со ссылкой на /materials.
-  const loose = a.expenses.filter(e => e.kind === 'reimbursable' && !e.site_id)
-  const sum = (k: 'total' | 'materials' | 'materialsOpen' | 'materialsPaid') => sites.reduce((x, s) => x + (s[k] || 0), 0)
-  return {
-    sites,
-    totals: { total: sum('total'), work: sites.reduce((x, s) => x + (s.base ?? 0) + s.trench, 0), materials: sum('materials'), open: sum('materialsOpen'), paid: sum('materialsPaid') },
-    loose: { total: loose.reduce((x, e) => x + e.amount, 0), open: loose.filter(e => !e.reimbursed_on).reduce((x, e) => x + e.amount, 0), count: loose.length },
-  }
+  const buys = a.expenses.filter(e => e.kind === 'reimbursable')
+  const materials = buys.reduce((x, e) => x + e.amount, 0)
+  const open = buys.filter(e => !e.reimbursed_on).reduce((x, e) => x + e.amount, 0)
+  const work = sites.reduce((x, s) => x + (s.total || 0), 0)
+  return { sites, totals: { work, materials, paid: materials - open, open, count: buys.length, total: work + materials } }
 }
 
 export type GcNote = { id: string; body: string; photo_path: string | null; created_at: string }
@@ -510,7 +497,5 @@ export async function gcSiteData(id: string) {
   const a = await loadAll()
   const s = gcVisibleSites(a).find(x => x.id === id); if (!s) return null
   const { data } = await db().from('site_notes').select('id,body,photo_path,created_at').eq('site_id', id).order('created_at', { ascending: false })
-  // Те же строки, что в отчёте GC (gcData): только возмещаемое по объекту.
-  const items = a.expenses.filter(e => e.site_id === id && e.kind === 'reimbursable')
-  return { site: gcSiteOf(a, s), notes: (data || []) as GcNote[], items }
+  return { site: gcSiteOf(a, s), notes: (data || []) as GcNote[] }
 }
