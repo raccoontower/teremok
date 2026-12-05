@@ -17,7 +17,7 @@ export default async function proxy(req: NextRequest) {
   if (!secret) return new NextResponse('APP_SECRET is not set', { status: 500 })
   const role = await verifyToken(req.cookies.get(COOKIE)?.value, secret)
   if (role) {
-    if (allows(role, pathname, req.method)) {
+    if (allows(role, pathname, req.method, req.nextUrl.searchParams)) {
       // Роль едет дальше заголовком, чтобы страницы могли убрать то, чего
       // этой роли всё равно не разрешат — не как защита, а чтобы не дразнить.
       const h = new Headers(req.headers); h.set('x-role', role)

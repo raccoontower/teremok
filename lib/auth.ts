@@ -66,16 +66,20 @@ export function passwordRole(input: string): Role | null {
  *
  *  Проверяется в proxy.ts, то есть до любого обработчика: страницу можно не
  *  прятать вручную, забыть негде. */
-export function allows(role: Role, pathname: string, method: string): boolean {
+export function allows(role: Role, pathname: string, method: string, search: URLSearchParams = new URLSearchParams()): boolean {
   if (role === 'owner') return true
   const writing = method !== 'GET' && method !== 'HEAD'
   if (role === 'partner') return !writing || pathname === '/api/login' || (pathname === '/api/expenses' && method === 'POST')
-  // gc
+  // gc — белый список. Объекты (/gc-sites) — только чтение: цена, даты,
+  // отмеченные владельцем заметки, возмещаемые покупки. Выгрузка — только
+  // отчёт по возмещаемому и материалы: ?type=partner — это делёж с партнёром,
+  // раньше он открывался GC просто потому, что адрес /api/export был общий.
   if (writing && pathname !== '/api/login') return false
+  if (pathname === '/api/export') return ['gc', 'materials'].includes(search.get('type') || 'gc')
   return pathname === '/materials'
+    || pathname === '/gc-sites' || pathname.startsWith('/gc-sites/')
     || pathname.startsWith('/gc/')
-    || pathname.startsWith('/api/export')
-    || pathname.startsWith('/api/file')
+    || pathname === '/api/file'
     || pathname === '/logout'
 }
 
