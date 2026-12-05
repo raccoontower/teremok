@@ -692,3 +692,11 @@ DNS/заголовкам не отличить (оба `*.vercel.app` домен
 - Скриншоты: docs/gc-sites/gc-1-sites-{phone,desktop}.png, gc-2-site-DN3537-{phone,desktop}.png (боевые данные).
 - Неудачная попытка: скриншоты на тестовом стеке висли на goto — execFileSync блокировал event loop процесса, в котором крутится прокси к PostgREST; надо асинхронно. И `kill` по PID npx не гасит next-server — порт держит старый билд, гасить `fuser -k 3123/tcp`.
 - Выкатка (только после ок владельца): 1) миграция 0014 в прод через `.venv-db/bin/python` + psycopg (пулер); 2) merge `feat/gc-sites` в main + push — Vercel деплоит сам; 3) проверить с телефона под паролем GC. Новых env нет. Откат — revert merge; колонка gc_hidden старому коду не мешает.
+
+## 2026-12-05 — GC-экран выкачен в прод
+
+- Владелец: «Да». Миграция 0014 применена в прод через пулер (psycopg): `sites.gc_hidden boolean not null default false` есть, Data API колонку видит.
+- Сразу следом владелец передумал прятать корзины («пускай открыто будет»): Battery Site и New mw 13 hr → `gc_hidden=false` (по id, 2 строки); скрытых объектов 0 из 51. Записано миграцией 0015 (в проде уже выполнено тем же запросом). Флаг и переключатель в шторке статуса остались.
+- `feat/gc-sites` смержена в main fast-forward (81f31e7), push; новый билд Vercel ожил примерно через 30 с (опрос /gc-sites под GC: 307 → 200).
+- teremok.live с коробки теперь открывается напрямую (DNS отдаёт 216.198.79.1) — блок из STATUS «Домен» больше не воспроизводится.
+- Смоук на проде, только GET: GC — /gc-sites 200, 51 объект, Battery Site и New mw в списке (как решил владелец), DN3537 200; /split, /, /crew, /tx → 307 на /materials; /api/export?type=partner, /api/payroll, /api/income → 403; чек своей покупки 403, возмещаемой 200. Владелец — /, /sites (51 towers), /sites/DN3537, /split → 200.
